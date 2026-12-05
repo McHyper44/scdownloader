@@ -79,6 +79,6 @@ async def sc(interaction: discord.Interaction, url: str):
                 pass
 
 
-# Вставьте ваш токен внутрь кавычек
-TOKEN = "TOKEN"
+TOKEN = os.getenv("DISCORD_TOKEN")
 client.run(TOKEN)
+
