@@ -1,4 +1,5 @@
 import os
+import re
 import uuid
 import asyncio
 import discord
@@ -14,26 +15,29 @@ DOWNLOAD_DIR = "downloads"
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
 
+def make_safe_filename(title: str) -> str:
+    """Убирает из названия символы, которые нельзя использовать в имени файла."""
+    clean = re.sub(r'[\\/*?:"<>|]', "", title).strip()
+    return clean[:100] if clean else "track"
+
+
 def download_soundcloud_track(url: str) -> tuple[str, str]:
     """Скачивает трек с SoundCloud и гарантированно отдает в формате MP3."""
     file_id = str(uuid.uuid4())
     output_template = os.path.join(DOWNLOAD_DIR, f"{file_id}.%(ext)s")
 
     ydl_opts = {
-        # Ищем готовый mp3; если его нет — берем лучший поток для конвертации
         "format": "http_mp3_128/hls_mp3_128/bestaudio[ext=mp3]/bestaudio/best",
         "outtmpl": output_template,
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
         "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe(),
-        # Настройки против таймаутов и «вырезов» в аудио:
         "socket_timeout": 30,
         "retries": 15,
         "fragment_retries": 20,
         "skip_unavailable_fragments": False,
         "concurrent_fragment_downloads": 1,
-        # Принудительная конвертация в MP3, если SoundCloud отдал только m4a:
         "postprocessors": [{
             "key": "FFmpegExtractAudio",
             "preferredcodec": "mp3",
@@ -71,9 +75,10 @@ async def sc(interaction: discord.Interaction, url: str):
             )
             return
 
+        safe_name = make_safe_filename(title)
         await interaction.followup.send(
             content=f"Готово: **{title}**",
-            file=discord.File(file_path)
+            file=discord.File(file_path, filename=f"{safe_name}.mp3")
         )
 
     except Exception as e:
