@@ -4,6 +4,7 @@ import asyncio
 import discord
 from discord import app_commands
 import yt_dlp
+import imageio_ffmpeg
 
 intents = discord.Intents.default()
 client = discord.Client(intents=intents)
@@ -14,29 +15,36 @@ os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
 
 def download_soundcloud_track(url: str) -> tuple[str, str]:
-    """Скачивает трек с SoundCloud без пропусков фрагментов."""
+    """Скачивает трек с SoundCloud и гарантированно отдает в формате MP3."""
     file_id = str(uuid.uuid4())
     output_template = os.path.join(DOWNLOAD_DIR, f"{file_id}.%(ext)s")
 
     ydl_opts = {
-        # Сначала пробуем скачать цельный mp3-файл (http), если нет — лучший поток
-        "format": "http_mp3_128/bestaudio[protocol^=http]/bestaudio[ext=mp3]/bestaudio/best",
+        # Ищем готовый mp3; если его нет — берем лучший поток для конвертации
+        "format": "http_mp3_128/hls_mp3_128/bestaudio[ext=mp3]/bestaudio/best",
         "outtmpl": output_template,
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
+        "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe(),
         # Настройки против таймаутов и «вырезов» в аудио:
-        "socket_timeout": 30,               # Ждём ответ сервера до 30 сек вместо стандартных 20
-        "retries": 15,                      # Повторы при обрыве соединения
-        "fragment_retries": 20,             # До 20 попыток докачать каждый кусочек трека
-        "skip_unavailable_fragments": False,# Запрещаем пропускать кусочки (убирает вырезы)
-        "concurrent_fragment_downloads": 1, # Качаем последовательно в 1 поток, чтобы SoundCloud не резал скорость
+        "socket_timeout": 30,
+        "retries": 15,
+        "fragment_retries": 20,
+        "skip_unavailable_fragments": False,
+        "concurrent_fragment_downloads": 1,
+        # Принудительная конвертация в MP3, если SoundCloud отдал только m4a:
+        "postprocessors": [{
+            "key": "FFmpegExtractAudio",
+            "preferredcodec": "mp3",
+            "preferredquality": "192",
+        }],
     }
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
         title = info.get("title", "track")
-        downloaded_path = ydl.prepare_filename(info)
+        downloaded_path = os.path.join(DOWNLOAD_DIR, f"{file_id}.mp3")
 
     return downloaded_path, title
 
@@ -81,4 +89,3 @@ async def sc(interaction: discord.Interaction, url: str):
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 client.run(TOKEN)
-
