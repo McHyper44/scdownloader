@@ -59,7 +59,7 @@ async def on_ready():
     print(f"Бот успешно запущен как {client.user}!")
 
 
-@tree.command(name="load track", description="Скачать трек")
+@tree.command(name="sc", description="Скачать трек")
 @app_commands.describe(url="Ссылка на трек")
 async def sc(interaction: discord.Interaction, url: str):
     await interaction.response.defer()
