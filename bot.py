@@ -106,7 +106,7 @@ def get_stream_url(track_url: str) -> tuple[str, str]:
 
 async def play_next_in_queue(guild: discord.Guild):
     guild_id = guild.id
-    voice_client = discord.utils.get(client.voice_clients, guild=guild)
+    voice_client = guild.voice_client
 
     if not voice_client or not voice_client.is_connected():
         queues.pop(guild_id, None)
@@ -115,7 +115,14 @@ async def play_next_in_queue(guild: discord.Guild):
 
     if not queues.get(guild_id):
         now_playing.pop(guild_id, None)
-        await voice_client.disconnect(force=True)
+        await asyncio.sleep(30)
+        if (
+            not queues.get(guild_id)
+            and guild.voice_client
+            and guild.voice_client.is_connected()
+            and not guild.voice_client.is_playing()
+        ):
+            await guild.voice_client.disconnect(force=True)
         return
 
     track = queues[guild_id].pop(0)
@@ -208,7 +215,7 @@ async def play(interaction: discord.Interaction, url: str):
         await interaction.followup.send("Треки по этой ссылке не найдены.")
         return
 
-    voice_client = discord.utils.get(client.voice_clients, guild=guild)
+    voice_client = guild.voice_client
     if voice_client is None:
         voice_client = await target_channel.connect(self_deaf=True, reconnect=True)
     elif voice_client.channel != target_channel:
@@ -268,7 +275,7 @@ async def shuffle(interaction: discord.Interaction):
 
 @tree.command(name="pause", description="Поставить музыку на паузу")
 async def pause(interaction: discord.Interaction):
-    voice_client = discord.utils.get(client.voice_clients, guild=interaction.guild)
+    voice_client = interaction.guild.voice_client
     if voice_client and voice_client.is_playing():
         voice_client.pause()
         await interaction.response.send_message("Пауза.")
@@ -278,7 +285,7 @@ async def pause(interaction: discord.Interaction):
 
 @tree.command(name="resume", description="Продолжить воспроизведение")
 async def resume(interaction: discord.Interaction):
-    voice_client = discord.utils.get(client.voice_clients, guild=interaction.guild)
+    voice_client = interaction.guild.voice_client
     if voice_client and voice_client.is_paused():
         voice_client.resume()
         await interaction.response.send_message("Воспроизведение продолжено.")
@@ -293,36 +300,37 @@ async def volume(interaction: discord.Interaction, percent: app_commands.Range[i
     new_vol = percent / 100.0
     volumes[guild_id] = new_vol
 
-    voice_client = discord.utils.get(client.voice_clients, guild=interaction.guild)
+    voice_client = interaction.guild.voice_client
     if voice_client and isinstance(voice_client.source, discord.PCMVolumeTransformer):
         voice_client.source.volume = new_vol
 
     await interaction.response.send_message(f"Громкость установлена на **{percent}%**.")
 
-
 @tree.command(name="skip", description="Пропустить текущий трек")
 async def skip(interaction: discord.Interaction):
-    voice_client = discord.utils.get(client.voice_clients, guild=interaction.guild)
+    voice_client = interaction.guild.voice_client
     if voice_client and (voice_client.is_playing() or voice_client.is_paused()):
         voice_client.stop()
         await interaction.response.send_message("Трек пропущен.")
     else:
         await interaction.response.send_message("Сейчас ничего не играет.", ephemeral=True)
 
-
 @tree.command(name="stop", description="Остановить музыку, очистить очередь и выйти из канала")
 async def stop(interaction: discord.Interaction):
     guild_id = interaction.guild.id
     queues.pop(guild_id, None)
     now_playing.pop(guild_id, None)
-    voice_client = discord.utils.get(client.voice_clients, guild=guild_id)
+
+    voice_client = interaction.guild.voice_client
     if voice_client:
         voice_client.stop()
         await voice_client.disconnect(force=True)
         await interaction.response.send_message("Воспроизведение остановлено, очередь очищена.")
+    elif interaction.guild.me.voice:
+        await interaction.guild.change_voice_state(channel=None)
+        await interaction.response.send_message("Бот отключен от голосового канала.")
     else:
         await interaction.response.send_message("Бот не в голосовом канале.", ephemeral=True)
-
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 client.run(TOKEN)
